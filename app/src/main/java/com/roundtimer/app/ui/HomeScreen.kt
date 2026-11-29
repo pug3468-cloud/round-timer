@@ -45,7 +45,7 @@ fun HomeScreen(lastCustom: String, onPick: (ActivityType) -> Unit) {
             .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(32.dp))
-        Text("回合計時器", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = ClaudeColors.Ink)
+        Text("Training Timer", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = ClaudeColors.Ink)
         Text("今天要練什麼？", fontSize = 17.sp, color = ClaudeColors.InkMuted, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(24.dp))
         tiles.chunked(2).forEach { row ->

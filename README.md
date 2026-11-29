@@ -1,11 +1,18 @@
-# 回合計時器 Round Timer
+# Training Timer
 
-給格鬥訓練用的 Android 回合／組間休息計時器。
+給格鬥與體能訓練使用的 Android 回合／組間休息計時器：自動循環訓練和休息、英文語音提示、背景執行、浮動小視窗、訓練紀錄統計與 PB 紀錄。
 
-## 安裝
+## 下載
+- **正式版**：[Releases](https://github.com/pug3468-cloud/round-timer/releases/latest)，下載 `training-timer.apk`
+- **測試版**：Releases 中的「測試版」pre-release（每次推送到 `main` 都會自動更新）
 
-1. 用手機打開本 repo 的 **Releases → latest**。
-2. 點 `round-timer.apk` 下載。
-3. 打開下載的檔案，第一次會詢問是否允許安裝未知來源 App，選允許。
+用 Android 手機下載後開啟安裝。第一次安裝時，請允許安裝這個來源的 App。
 
-每次推送到 `main`，GitHub Actions 都會自動打包新版並更新 `latest` release。直接安裝新版會覆蓋舊版，設定不會遺失。
+## 文件
+- [產品開發紀錄](docs/DEVLOG.md)
+- [更新紀錄](CHANGELOG.md)
+
+## 開發
+- Kotlin + Jetpack Compose，minSdk 26
+- 推送到 `main`：GitHub Actions 跑單元測試、打包簽章 APK，並更新測試版
+- 推送 `v*` 標籤：發布正式版，更新說明取自 `docs/releases/<tag>.md`

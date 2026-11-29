@@ -3,6 +3,7 @@ name: Build APK
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -56,12 +57,27 @@ jobs:
           name: round-timer-apk
           path: round-timer.apk
 
-      - name: Publish to the "latest" release
-        if: steps.signed.outputs.ok == 'yes'
+      - name: Publish test build to the "latest" pre-release
+        if: steps.signed.outputs.ok == 'yes' && github.ref_type == 'branch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
           gh release create latest round-timer.apk \
-            --title "最新版 v0.1.${{ github.run_number }}" \
-            --notes "用手機打開這頁，點 round-timer.apk 下載並安裝。"
+            --prerelease \
+            --title "測試版（main 最新建置 #${{ github.run_number }}）" \
+            --notes "這是最新的測試建置。正式版請到 Releases 頁面下載標示 Latest 的版本。"
+
+      - name: Publish official release
+        if: steps.signed.outputs.ok == 'yes' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cp round-timer.apk training-timer.apk
+          notes="docs/releases/${TAG}.md"
+          [ -f "$notes" ] || notes=/dev/null
+          gh release create "$TAG" training-timer.apk \
+            --title "Training Timer ${TAG}" \
+            --notes-file "$notes" \
+            --latest

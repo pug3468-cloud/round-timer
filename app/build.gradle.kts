@@ -17,6 +17,10 @@ fun signingValue(env: String, prop: String): String? =
 // Every CI build gets a higher versionCode so it installs as an update.
 val ciBuildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
+// Official releases are built from a tag like v1.0.0; other builds are test builds.
+val appVersion = "1.0.0"
+val releaseTag = System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+
 android {
     namespace = "com.roundtimer.app"
     compileSdk = 35
@@ -26,7 +30,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = ciBuildNumber
-        versionName = "0.1.$ciBuildNumber"
+        versionName = releaseTag?.removePrefix("v") ?: "$appVersion-test.$ciBuildNumber"
     }
 
     signingConfigs {
