@@ -12,7 +12,9 @@ object ClaudeColors {
     val Ink = Color(0xFF141413)
     val InkMuted = Color(0xFF6B6A65)
     val Accent = Color(0xFFD97757)
-    val Rest = Color(0xFF6A9BCC)
+    val Border = Color(0xFFDEDCD1)
+    val Rest = Color(0xFF5B7FA6)
+    val Prep = Color(0xFF30302E)
 }
 
 @Composable

@@ -1,49 +1,71 @@
 package com.roundtimer.app
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.roundtimer.app.ui.ClaudeColors
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalView
+import com.roundtimer.app.timer.Phase
+import com.roundtimer.app.timer.PresetStore
+import com.roundtimer.app.timer.TimerService
+import com.roundtimer.app.ui.DoneScreen
 import com.roundtimer.app.ui.RoundTimerTheme
+import com.roundtimer.app.ui.RunningScreen
+import com.roundtimer.app.ui.SetupScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val store = PresetStore(this)
+        val ctx = this
         setContent {
             RoundTimerTheme {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(ClaudeColors.Background),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = "回合計時器",
-                        color = ClaudeColors.Ink,
-                        fontSize = 36.sp,
-                        fontWeight = FontWeight.SemiBold,
+                val state by TimerService.state.collectAsState()
+                KeepScreenOn(state.phase == Phase.PREP || state.phase == Phase.WORK || state.phase == Phase.REST)
+                AskForNotifications()
+                when (state.phase) {
+                    Phase.IDLE -> SetupScreen(
+                        store = store,
+                        onStart = { config ->
+                            store.saveLast(config)
+                            TimerService.start(ctx, config)
+                        },
                     )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        text = "安裝成功 · v${BuildConfig.VERSION_NAME}",
-                        color = ClaudeColors.Accent,
-                        fontSize = 18.sp,
+                    Phase.DONE -> DoneScreen(state, onBack = { TimerService.stop(ctx) })
+                    else -> RunningScreen(
+                        state = state,
+                        onPause = { TimerService.pause(ctx) },
+                        onResume = { TimerService.resume(ctx) },
+                        onRestartRound = { TimerService.restartRound(ctx) },
+                        onStop = { TimerService.stop(ctx) },
                     )
                 }
             }
         }
     }
+}
+
+@Composable
+private fun KeepScreenOn(on: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(on) {
+        view.keepScreenOn = on
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** Android 13+ needs permission to show the workout notification. */
+@Composable
+private fun AskForNotifications() {
+    if (Build.VERSION.SDK_INT < 33) return
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    LaunchedEffect(Unit) { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
 }
