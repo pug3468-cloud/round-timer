@@ -26,10 +26,18 @@ object StepStore {
         val added = book.record(counter, LocalDateTime.now())
         book.prune(LocalDate.now())
         save(context, book)
+        prefs(context).edit()
+            .putLong("last_read_at", System.currentTimeMillis())
+            .putLong("last_raw", counter)
+            .apply()
         added
     }
 
     fun book(context: Context): StepBook = synchronized(lock) { load(context) }
+
+    /** When the sensor last reported, and its raw value; 0 if never. For the status panel. */
+    fun lastReadAt(context: Context): Long = prefs(context).getLong("last_read_at", 0)
+    fun lastRaw(context: Context): Long = prefs(context).getLong("last_raw", -1)
 
     fun heightCm(context: Context): Int = prefs(context).getInt("height_cm", 175)
     fun setHeightCm(context: Context, v: Int) = prefs(context).edit().putInt("height_cm", v).apply()
@@ -88,6 +96,22 @@ object StepSensor {
                 cont.invokeOnCancellation { sm.unregisterListener(listener) }
             }
         }
+    }
+
+    fun hasDetector(context: Context): Boolean =
+        context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
+
+    /** Fires once per detected step, right away. Used only to show that walking is being picked up. */
+    fun listenDetector(context: Context, onStep: () -> Unit): () -> Unit {
+        if (!hasPermission(context)) return {}
+        val sm = context.getSystemService(SensorManager::class.java) ?: return {}
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) ?: return {}
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(event: SensorEvent) = onStep()
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+        }
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        return { sm.unregisterListener(listener) }
     }
 
     /** Live readings while the steps screen is open. Returns a function that stops listening. */

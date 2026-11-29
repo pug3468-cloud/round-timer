@@ -1,6 +1,16 @@
 package com.roundtimer.app.ui
 
 import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.os.Build
@@ -68,20 +78,46 @@ fun StepsScreen() {
     var goal by remember { mutableIntStateOf(StepStore.goal(context)) }
     var lastWidgetUpdate by remember { mutableLongStateOf(0L) }
     val hasSensor = remember { StepSensor.available(context) }
+    var denied by remember { mutableStateOf(false) }
+    var detected by remember { mutableIntStateOf(0) } // steps seen by the step detector since opening
+    var pinTried by remember { mutableStateOf(false) }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
         permitted = ok
+        denied = !ok
         if (ok) {
             StepSync.schedule(context)
             StepSync.now(context)
         }
+    }
+    // Re-check when coming back from the system settings page.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val now = StepSensor.hasPermission(context)
+                if (now && !permitted) {
+                    StepSync.schedule(context)
+                    StepSync.now(context)
+                }
+                permitted = now
+                version++
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    DisposableEffect(permitted) {
+        val stop = if (permitted) StepSensor.listenDetector(context) { detected++ } else ({})
+        onDispose { stop() }
     }
 
     // Live updates while this screen is open.
     DisposableEffect(permitted) {
         val stop = if (permitted) {
             StepSensor.listen(context) { counter ->
-                if (StepStore.record(context, counter) > 0) version++
+                StepStore.record(context, counter)
+                version++
                 val now = System.currentTimeMillis()
                 if (now - lastWidgetUpdate > 30_000) {
                     lastWidgetUpdate = now
@@ -133,13 +169,25 @@ fun StepsScreen() {
             return@Column
         }
         if (!permitted) {
-            InfoCard("計步需要「體能活動」權限，才能讀取手機內建的計步感測器。只會記錄步數，不會上傳任何資料。")
-            Spacer(Modifier.height(12.dp))
-            BigButton("開始計步", ClaudeColors.Accent, ClaudeColors.Background) {
-                if (Build.VERSION.SDK_INT >= 29) askPermission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
-                else permitted = true
+            if (denied) {
+                InfoCard("沒有取得「體能活動」權限，所以無法計步。請按下面的按鈕打開 App 設定 → 權限 → 「體能活動」（有些手機叫「身體活動」或「健身運動」），選「允許」，再回到這裡。")
+                Spacer(Modifier.height(12.dp))
+                BigButton("打開 App 設定", ClaudeColors.Accent, ClaudeColors.Background) { openAppSettings(context) }
+            } else {
+                InfoCard("計步需要「體能活動」權限，才能讀取手機內建的計步感測器。只會記錄步數，不會上傳任何資料。")
+                Spacer(Modifier.height(12.dp))
+                BigButton("開始計步", ClaudeColors.Accent, ClaudeColors.Background) {
+                    if (Build.VERSION.SDK_INT >= 29) askPermission.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+                    else permitted = true
+                }
             }
+            Spacer(Modifier.height(20.dp))
+            StatusPanel(hasSensor = true, permitted = false, detected = detected)
             return@Column
+        }
+        if (todaySteps == 0) {
+            InfoCard("✅ 已開始計步。從現在起的步數才會記錄（以前的步數讀不到）。帶著手機走 20 步左右，數字就會開始增加。")
+            Spacer(Modifier.height(16.dp))
         }
 
         // Today
@@ -241,16 +289,54 @@ fun StepsScreen() {
                 border = BorderStroke(1.dp, ClaudeColors.Border),
             ) {
                 manager.requestPinAppWidget(ComponentName(context, StepWidget::class.java), null, null)
+                pinTried = true
             }
             Spacer(Modifier.height(8.dp))
         }
+        if (pinTried) {
+            InfoCard("如果沒有跳出「加到主畫面」的確認視窗，是手機擋住了這個 App 建立桌面項目：請到 App 設定 → 權限，開啟「桌面捷徑」／「建立桌面捷徑」（小米、OPPO、realme、vivo 常見），再按一次上面的按鈕。")
+            Spacer(Modifier.height(8.dp))
+            BigButton(
+                "打開 App 設定",
+                ClaudeColors.Background,
+                ClaudeColors.Ink,
+                height = 56.dp,
+                border = BorderStroke(1.dp, ClaudeColors.Border),
+            ) { openAppSettings(context) }
+            Spacer(Modifier.height(8.dp))
+        }
         Text(
-            "也可以長按桌面空白處 → 小工具 → Training Timer 加入。放好後長按小工具，就能拖動位置或拉邊框調整大小。",
+            "也可以長按桌面空白處 → 小工具（Widgets）→ 找「Training Timer」裡的「計步器」，拖到桌面上。放好後長按小工具，就能拖動位置或拉邊框調整大小。",
             fontSize = 13.sp,
             color = ClaudeColors.InkMuted,
         )
+        Spacer(Modifier.height(20.dp))
+        StatusPanel(hasSensor = true, permitted = true, detected = detected, lastReadAt = StepStore.lastReadAt(context), lastRaw = StepStore.lastRaw(context))
         Spacer(Modifier.height(24.dp))
     }
+}
+
+private fun openAppSettings(context: Context) {
+    context.startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    )
+}
+
+/** Small status readout so a problem can be pinned down from a screenshot. */
+@Composable
+private fun StatusPanel(hasSensor: Boolean, permitted: Boolean, detected: Int, lastReadAt: Long = 0, lastRaw: Long = -1) {
+    val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.TAIWAN) }
+    val lines = listOf(
+        "計步感測器：" + if (hasSensor) "有" else "沒有",
+        "體能活動權限：" + if (permitted) "已允許" else "未允許",
+        "感測器最後回報：" + if (lastReadAt > 0) "${fmt.format(Date(lastReadAt))}（累計 $lastRaw）" else "還沒有",
+        "這次打開後偵測到走路：$detected 步",
+        "手機：${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
+    )
+    Text("狀態檢查", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ClaudeColors.InkMuted)
+    lines.forEach { Text(it, fontSize = 12.sp, color = ClaudeColors.InkMuted) }
+    Spacer(Modifier.height(24.dp))
 }
 
 private fun label(d: LocalDate) = "${d.monthValue}/${d.dayOfMonth}"
