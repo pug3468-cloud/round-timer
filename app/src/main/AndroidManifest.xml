@@ -56,5 +56,9 @@
         <receiver
             android:name=".steps.StepToggleReceiver"
             android:exported="false" />
+
+        <receiver
+            android:name=".steps.CommuteReceiver"
+            android:exported="false" />
     </application>
 </manifest>

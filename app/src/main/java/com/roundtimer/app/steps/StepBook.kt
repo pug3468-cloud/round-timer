@@ -14,18 +14,23 @@ import java.util.Locale
 class StepBook(
     val hourly: MutableMap<String, Int> = mutableMapOf(),
     var lastCounter: Long = -1,
+    /** Epoch millis of the last reading, used to reject impossible jumps. */
+    var lastAt: Long = -1,
 ) {
     /**
      * Records a counter reading taken at [at]; returns the steps added. While counting is
      * paused ([counting] false) the reading only moves the baseline, so those steps are skipped.
      */
-    fun record(counter: Long, at: LocalDateTime, counting: Boolean = true): Int {
-        val delta = when {
+    fun record(counter: Long, at: LocalDateTime, counting: Boolean = true, atMillis: Long = -1): Int {
+        var delta = when {
             lastCounter < 0 -> 0L // first reading ever: just a baseline
             counter < lastCounter -> counter // phone restarted
             else -> counter - lastCounter
         }
+        // More steps than anyone could take in the elapsed time = not real walking.
+        if (atMillis > 0 && lastAt > 0) delta = minOf(delta, StepBoutFilter.maxPlausible(atMillis - lastAt))
         lastCounter = counter
+        if (atMillis > 0) lastAt = atMillis
         if (!counting) return 0
         if (delta > 0) {
             val k = key(at.toLocalDate(), at.hour)

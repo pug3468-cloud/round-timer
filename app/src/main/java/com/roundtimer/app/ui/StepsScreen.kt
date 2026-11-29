@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.roundtimer.app.steps.StepBoutFilter
 import com.roundtimer.app.steps.StepMath
 import com.roundtimer.app.steps.StepSensor
 import com.roundtimer.app.steps.StepStore
@@ -86,6 +87,8 @@ fun StepsScreen() {
     // Detector steps not yet covered by a step-counter reading. Some phones (e.g. Xiaomi) only
     // report the counter in batches, so these are added on screen to keep the number live.
     var pending by remember { mutableIntStateOf(0) }
+    val bout = remember { StepBoutFilter() }
+    var inVehicle by remember { mutableStateOf(StepStore.isInVehicle(context)) }
     var counting by remember { mutableStateOf(StepStore.isCounting(context)) }
     var toggling by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -110,6 +113,7 @@ fun StepsScreen() {
                     StepSync.now(context)
                 }
                 permitted = now
+                inVehicle = StepStore.isInVehicle(context)
                 version++
             }
         }
@@ -117,9 +121,11 @@ fun StepsScreen() {
         onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(permitted) {
-        val stop = if (permitted) StepSensor.listenDetector(context) {
+        val stop = if (permitted) StepSensor.listenDetector(context) { t ->
             detected++
-            if (StepStore.isCounting(context)) pending++
+            // Only steady walking counts; shakes and jolts are dropped by the bout filter.
+            val counted = bout.onStep(t)
+            if (StepStore.isCounting(context) && !StepStore.isInVehicle(context)) pending += counted
         } else ({})
         onDispose { stop() }
     }
@@ -194,7 +200,7 @@ fun StepsScreen() {
                 }
             }
             Spacer(Modifier.height(20.dp))
-            StatusPanel(hasSensor = true, permitted = false, detected = detected)
+            StatusPanel(context, hasSensor = true, permitted = false, detected = detected)
             return@Column
         }
         if (todaySteps == 0) {
@@ -236,7 +242,11 @@ fun StepsScreen() {
                 )
                 Spacer(Modifier.height(14.dp))
                 Text(
-                    if (counting) "● 計步中" else "⏸ 已暫停：這段時間走的步數不會算進去",
+                    when {
+                        !counting -> "⏸ 已暫停：這段時間走的步數不會算進去"
+                        inVehicle -> "🚌 偵測到搭車／騎車，暫時不計步"
+                        else -> "● 計步中（只計算連續 10 步以上的規律步伐）"
+                    },
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (counting) ClaudeColors.Accent else ClaudeColors.InkMuted,
@@ -358,7 +368,7 @@ fun StepsScreen() {
             color = ClaudeColors.InkMuted,
         )
         Spacer(Modifier.height(20.dp))
-        StatusPanel(hasSensor = true, permitted = true, detected = detected, lastReadAt = StepStore.lastReadAt(context), lastRaw = StepStore.lastRaw(context))
+        StatusPanel(context, hasSensor = true, permitted = true, detected = detected, lastReadAt = StepStore.lastReadAt(context), lastRaw = StepStore.lastRaw(context))
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -386,13 +396,14 @@ private fun openAppSettings(context: Context) {
 
 /** Small status readout so a problem can be pinned down from a screenshot. */
 @Composable
-private fun StatusPanel(hasSensor: Boolean, permitted: Boolean, detected: Int, lastReadAt: Long = 0, lastRaw: Long = -1) {
+private fun StatusPanel(context: Context, hasSensor: Boolean, permitted: Boolean, detected: Int, lastReadAt: Long = 0, lastRaw: Long = -1) {
     val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.TAIWAN) }
     val lines = listOf(
         "計步感測器：" + if (hasSensor) "有" else "沒有",
         "體能活動權限：" + if (permitted) "已允許" else "未允許",
         "感測器最後回報：" + if (lastReadAt > 0) "${fmt.format(Date(lastReadAt))}（累計 $lastRaw）" else "還沒有",
-        "這次打開後偵測到走路：$detected 步",
+        "這次打開後偵測到走路：$detected 步（晃動和零星震動會被過濾）",
+        "通勤偵測：" + if (StepStore.isInVehicle(context)) "搭車中，暫停計步" else "未在搭車",
         "手機：${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}",
     )
     Text("狀態檢查", fontSize = 13.sp, fontWeight = FontWeight.Medium, color = ClaudeColors.InkMuted)

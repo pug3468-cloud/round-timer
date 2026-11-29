@@ -24,7 +24,12 @@ object StepStore {
 
     fun record(context: Context, counter: Long): Int = synchronized(lock) {
         val book = load(context)
-        val added = book.record(counter, LocalDateTime.now(), counting = isCounting(context))
+        val added = book.record(
+            counter,
+            LocalDateTime.now(),
+            counting = isCounting(context) && !isInVehicle(context),
+            atMillis = System.currentTimeMillis(),
+        )
         book.prune(LocalDate.now())
         save(context, book)
         prefs(context).edit()
@@ -52,6 +57,15 @@ object StepStore {
         prefs(context).edit().putBoolean("counting", counting).commit()
     }
 
+    /** True while the phone reports riding in a vehicle or on a bike/scooter; steps are not counted then. */
+    fun isInVehicle(context: Context): Boolean = prefs(context).getBoolean("in_vehicle", false)
+
+    suspend fun setInVehicle(context: Context, inVehicle: Boolean) {
+        // Settle steps walked up to the moment the ride started (or skip the ride's jolts when it ends).
+        StepSensor.readOnce(context)?.let { record(context, it) }
+        prefs(context).edit().putBoolean("in_vehicle", inVehicle).commit()
+    }
+
     fun heightCm(context: Context): Int = prefs(context).getInt("height_cm", 175)
     fun setHeightCm(context: Context, v: Int) = prefs(context).edit().putInt("height_cm", v).apply()
     fun goal(context: Context): Int = prefs(context).getInt("goal", 10_000)
@@ -66,7 +80,7 @@ object StepStore {
             val h = o.getJSONObject("hourly")
             val map = mutableMapOf<String, Int>()
             h.keys().forEach { k -> map[k] = h.getInt(k) }
-            StepBook(map, o.getLong("last"))
+            StepBook(map, o.getLong("last"), o.optLong("lastAt", -1))
         } catch (e: Exception) {
             StepBook()
         }
@@ -76,7 +90,7 @@ object StepStore {
         val h = JSONObject()
         book.hourly.forEach { (k, v) -> h.put(k, v) }
         prefs(context).edit()
-            .putString("book", JSONObject().put("last", book.lastCounter).put("hourly", h).toString())
+            .putString("book", JSONObject().put("last", book.lastCounter).put("lastAt", book.lastAt).put("hourly", h).toString())
             .apply()
     }
 }
@@ -127,12 +141,12 @@ object StepSensor {
         context.getSystemService(SensorManager::class.java)?.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) != null
 
     /** Fires once per detected step, right away. Used only to show that walking is being picked up. */
-    fun listenDetector(context: Context, onStep: () -> Unit): () -> Unit {
+    fun listenDetector(context: Context, onStep: (timeMs: Long) -> Unit): () -> Unit {
         if (!hasPermission(context)) return {}
         val sm = context.getSystemService(SensorManager::class.java) ?: return {}
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_DETECTOR) ?: return {}
         val listener = object : SensorEventListener {
-            override fun onSensorChanged(event: SensorEvent) = onStep()
+            override fun onSensorChanged(event: SensorEvent) = onStep(event.timestamp / 1_000_000)
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
         sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST, 0)

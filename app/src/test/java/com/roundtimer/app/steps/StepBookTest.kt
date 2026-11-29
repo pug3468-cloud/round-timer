@@ -61,6 +61,14 @@ class StepBookTest {
     }
 
     @Test
+    fun impossibleJumpsAreCapped() {
+        val b = StepBook()
+        b.record(1000, t(29, 8), atMillis = 1_000_000)
+        // 5,000 steps in 10 seconds is not walking.
+        assertEquals(55, b.record(6000, t(29, 8), atMillis = 1_010_000))
+    }
+
+    @Test
     fun distanceFromHeight() {
         assertEquals("0.73 公里", StepMath.kmText(1000, 175))
         assertEquals("10,000", StepMath.stepsText(10_000))

@@ -13,6 +13,7 @@ import java.util.concurrent.TimeUnit
 /** Reads the step counter every 15 minutes in the background and refreshes the home-screen widget. */
 class StepWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        CommuteDetector.register(applicationContext) // registrations do not survive a reboot
         StepSensor.readOnce(applicationContext)?.let { StepStore.record(applicationContext, it) }
         StepWidget.updateAll(applicationContext)
         return Result.success()
@@ -21,6 +22,7 @@ class StepWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
 object StepSync {
     fun schedule(context: Context) {
+        CommuteDetector.register(context)
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(
             "step_sync",
             ExistingPeriodicWorkPolicy.KEEP,

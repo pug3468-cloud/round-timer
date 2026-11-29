@@ -74,7 +74,14 @@ class StepWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
             val large = RemoteViews(context.packageName, R.layout.widget_steps).apply {
-                setTextViewText(R.id.widget_status, if (counting) "👣 今日步數 · 計步中" else "👣 今日步數 · 已暫停")
+                setTextViewText(
+                    R.id.widget_status,
+                    when {
+                        !counting -> "👣 今日步數 · 已暫停"
+                        StepStore.isInVehicle(context) -> "👣 今日步數 · 搭車中不計"
+                        else -> "👣 今日步數 · 計步中"
+                    },
+                )
                 setTextViewText(R.id.widget_toggle, if (counting) "⏸ 暫停計步" else "▶ 開始計步")
                 setInt(R.id.widget_toggle, "setBackgroundResource", buttonBg)
                 setOnClickPendingIntent(R.id.widget_toggle, toggle)
