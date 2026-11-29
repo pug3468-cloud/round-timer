@@ -18,7 +18,7 @@ fun signingValue(env: String, prop: String): String? =
 val ciBuildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 // Official releases are built from a tag like v1.0.0; other builds are test builds.
-val appVersion = "1.0.0"
+val appVersion = "1.1.0"
 val releaseTag = System.getenv("RELEASE_TAG")?.takeIf { it.isNotBlank() }
 
 android {
@@ -75,6 +75,7 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+    implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui-tooling-preview")

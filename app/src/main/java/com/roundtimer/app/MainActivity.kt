@@ -1,7 +1,12 @@
 package com.roundtimer.app
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
+import com.roundtimer.app.steps.StepSensor
+import com.roundtimer.app.steps.StepSync
+import com.roundtimer.app.steps.StepWidget
+import com.roundtimer.app.ui.StepsScreen
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -44,6 +49,13 @@ import com.roundtimer.app.ui.SetupScreen
 import com.roundtimer.app.ui.StatsScreen
 
 class MainActivity : ComponentActivity() {
+    /** Set when opened from the step widget, so the steps tab is shown. */
+    private val openSteps = mutableStateOf(false)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getStringExtra(StepWidget.EXTRA_OPEN) == StepWidget.OPEN_STEPS) openSteps.value = true
+    }
     override fun onStart() {
         super.onStart()
         TimerService.appVisible = true
@@ -60,13 +72,15 @@ class MainActivity : ComponentActivity() {
         val log = WorkoutLog(this)
         val pbs = PersonalBests(this)
         val ctx = this
+        if (intent?.getStringExtra(StepWidget.EXTRA_OPEN) == StepWidget.OPEN_STEPS) openSteps.value = true
+        if (StepSensor.hasPermission(this)) StepSync.schedule(this)
         setContent {
             RoundTimerTheme {
                 val state by TimerService.state.collectAsState()
                 KeepScreenOn(state.phase == Phase.PREP || state.phase == Phase.WORK || state.phase == Phase.REST)
                 AskForNotifications()
                 when (state.phase) {
-                    Phase.IDLE -> MainTabs(store, log, pbs)
+                    Phase.IDLE -> MainTabs(store, log, pbs, openSteps.value) { openSteps.value = false }
                     Phase.DONE -> DoneScreen(
                         state = state,
                         activity = store.currentActivity,
@@ -102,12 +116,25 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String, val icon: String) {
     TRAIN("訓練", "⏱"),
     STATS("紀錄", "📊"),
+    STEPS("計步", "👣"),
     PB("PB", "🏆"),
 }
 
 @Composable
-private fun MainTabs(store: PresetStore, log: WorkoutLog, pbs: PersonalBests) {
+private fun MainTabs(
+    store: PresetStore,
+    log: WorkoutLog,
+    pbs: PersonalBests,
+    openSteps: Boolean,
+    onOpenedSteps: () -> Unit,
+) {
     var tab by rememberSaveable { mutableStateOf(Tab.TRAIN) }
+    LaunchedEffect(openSteps) {
+        if (openSteps) {
+            tab = Tab.STEPS
+            onOpenedSteps()
+        }
+    }
     var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedLabel by rememberSaveable { mutableStateOf("") }
     val ctx = LocalView.current.context
@@ -140,6 +167,7 @@ private fun MainTabs(store: PresetStore, log: WorkoutLog, pbs: PersonalBests) {
                     pickedLabel = a.label
                 }
                 Tab.STATS -> StatsScreen(log)
+                Tab.STEPS -> StepsScreen()
                 Tab.PB -> PbScreen(pbs)
             }
         }

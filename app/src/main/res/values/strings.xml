@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Training Timer</string>
+    <string name="widget_steps_desc">今日步數、距離與目標進度</string>
 </resources>
