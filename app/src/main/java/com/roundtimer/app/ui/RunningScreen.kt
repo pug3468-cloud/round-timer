@@ -1,6 +1,9 @@
 package com.roundtimer.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import com.roundtimer.app.data.Activities
+import com.roundtimer.app.data.Stats
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -197,8 +200,11 @@ private fun PausedOverlay(
 }
 
 @Composable
-fun DoneScreen(state: TimerSnapshot, onBack: () -> Unit) {
+fun DoneScreen(state: TimerSnapshot, activity: String, onSave: () -> Unit, onSkip: () -> Unit) {
     val c = state.config
+    // Round and rest time, without the 3 s lead-in.
+    val durationSec = c.totalSec - 3
+    BackHandler(onBack = onSkip)
     Column(
         Modifier
             .fillMaxSize()
@@ -211,11 +217,29 @@ fun DoneScreen(state: TimerSnapshot, onBack: () -> Unit) {
         Text("完成！", fontSize = 64.sp, fontWeight = FontWeight.Bold, color = ClaudeColors.Accent)
         Spacer(Modifier.height(12.dp))
         Text(
+            "${Activities.emojiFor(activity)} $activity · ${Stats.minutesText(durationSec)}",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = ClaudeColors.Ink,
+        )
+        Text(
             "${c.rounds} 回合 · 訓練 ${formatClock(c.workSec)} / 休息 ${formatClock(c.restSec)}",
-            fontSize = 18.sp,
+            fontSize = 16.sp,
             color = ClaudeColors.InkMuted,
+            modifier = Modifier.padding(top = 4.dp),
         )
         Spacer(Modifier.weight(1f))
-        BigButton("回到設定", ClaudeColors.Ink, ClaudeColors.Background, height = 80.dp, onClick = onBack)
+        Text("你希望儲存這次訓練嗎？", fontSize = 22.sp, fontWeight = FontWeight.SemiBold, color = ClaudeColors.Ink)
+        Spacer(Modifier.height(16.dp))
+        BigButton("是，儲存", ClaudeColors.Accent, ClaudeColors.Background, height = 80.dp, onClick = onSave)
+        Spacer(Modifier.height(12.dp))
+        BigButton(
+            "否",
+            ClaudeColors.Background,
+            ClaudeColors.Ink,
+            height = 64.dp,
+            border = BorderStroke(1.dp, ClaudeColors.Border),
+            onClick = onSkip,
+        )
     }
 }

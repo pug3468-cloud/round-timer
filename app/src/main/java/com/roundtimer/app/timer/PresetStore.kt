@@ -53,6 +53,16 @@ class PresetStore(context: Context) {
             .apply()
     }
 
+    /** The activity the current/last workout is for, so it can be logged when it finishes. */
+    var currentActivity: String
+        get() = prefs.getString("current_activity", "空拳") ?: "空拳"
+        set(value) = prefs.edit().putString("current_activity", value).apply()
+
+    /** Last name typed for "其他". */
+    var lastCustomActivity: String
+        get() = prefs.getString("last_custom_activity", "") ?: ""
+        set(value) = prefs.edit().putString("last_custom_activity", value).apply()
+
     private val defaults = listOf(
         Preset("空拳", TimerConfig(rounds = 5, workSec = 180, restSec = 60)),
         Preset("AMRAP 30秒", TimerConfig(rounds = 8, workSec = 30, restSec = 30)),

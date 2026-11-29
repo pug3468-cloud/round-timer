@@ -7,19 +7,41 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.sp
+import com.roundtimer.app.data.Activities
+import com.roundtimer.app.data.ActivityType
+import com.roundtimer.app.data.PersonalBests
+import com.roundtimer.app.data.WorkoutEntry
+import com.roundtimer.app.data.WorkoutLog
 import com.roundtimer.app.timer.Phase
 import com.roundtimer.app.timer.PresetStore
 import com.roundtimer.app.timer.TimerService
+import com.roundtimer.app.ui.ClaudeColors
 import com.roundtimer.app.ui.DoneScreen
+import com.roundtimer.app.ui.HomeScreen
+import com.roundtimer.app.ui.PbScreen
 import com.roundtimer.app.ui.RoundTimerTheme
 import com.roundtimer.app.ui.RunningScreen
 import com.roundtimer.app.ui.SetupScreen
+import com.roundtimer.app.ui.StatsScreen
 
 class MainActivity : ComponentActivity() {
     override fun onStart() {
@@ -35,6 +57,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = PresetStore(this)
+        val log = WorkoutLog(this)
+        val pbs = PersonalBests(this)
         val ctx = this
         setContent {
             RoundTimerTheme {
@@ -42,14 +66,26 @@ class MainActivity : ComponentActivity() {
                 KeepScreenOn(state.phase == Phase.PREP || state.phase == Phase.WORK || state.phase == Phase.REST)
                 AskForNotifications()
                 when (state.phase) {
-                    Phase.IDLE -> SetupScreen(
-                        store = store,
-                        onStart = { config ->
-                            store.saveLast(config)
-                            TimerService.start(ctx, config)
+                    Phase.IDLE -> MainTabs(store, log, pbs)
+                    Phase.DONE -> DoneScreen(
+                        state = state,
+                        activity = store.currentActivity,
+                        onSave = {
+                            val c = state.config
+                            log.add(
+                                WorkoutEntry(
+                                    activity = store.currentActivity,
+                                    endedAt = System.currentTimeMillis(),
+                                    durationSec = c.totalSec - 3,
+                                    rounds = c.rounds,
+                                    workSec = c.workSec,
+                                    restSec = c.restSec,
+                                ),
+                            )
+                            TimerService.stop(ctx)
                         },
+                        onSkip = { TimerService.stop(ctx) },
                     )
-                    Phase.DONE -> DoneScreen(state, onBack = { TimerService.stop(ctx) })
                     else -> RunningScreen(
                         state = state,
                         onPause = { TimerService.pause(ctx) },
@@ -58,6 +94,68 @@ class MainActivity : ComponentActivity() {
                         onStop = { TimerService.stop(ctx) },
                     )
                 }
+            }
+        }
+    }
+}
+
+private enum class Tab(val label: String, val icon: String) {
+    TRAIN("訓練", "⏱"),
+    STATS("紀錄", "📊"),
+    PB("PB", "🏆"),
+}
+
+@Composable
+private fun MainTabs(store: PresetStore, log: WorkoutLog, pbs: PersonalBests) {
+    var tab by rememberSaveable { mutableStateOf(Tab.TRAIN) }
+    var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
+    var pickedLabel by rememberSaveable { mutableStateOf("") }
+    val ctx = LocalView.current.context
+
+    if (tab == Tab.TRAIN && pickedId != null) {
+        val activity = Activities.builtIn.firstOrNull { it.id == pickedId } ?: Activities.other(pickedLabel)
+        SetupScreen(
+            store = store,
+            activity = activity,
+            onBack = { pickedId = null },
+            onStart = { config ->
+                store.saveLast(config)
+                store.currentActivity = activity.label
+                TimerService.start(ctx, config)
+            },
+        )
+        return
+    }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .systemBarsPadding(),
+    ) {
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                Tab.TRAIN -> HomeScreen(lastCustom = store.lastCustomActivity) { a: ActivityType ->
+                    if (a.id == Activities.OTHER_ID) store.lastCustomActivity = a.label
+                    pickedId = a.id
+                    pickedLabel = a.label
+                }
+                Tab.STATS -> StatsScreen(log)
+                Tab.PB -> PbScreen(pbs)
+            }
+        }
+        NavigationBar(containerColor = ClaudeColors.Surface) {
+            Tab.entries.forEach { t ->
+                NavigationBarItem(
+                    selected = t == tab,
+                    onClick = { tab = t },
+                    icon = { Text(t.icon, fontSize = 22.sp) },
+                    label = { Text(t.label) },
+                    colors = NavigationBarItemDefaults.colors(
+                        selectedTextColor = ClaudeColors.Ink,
+                        unselectedTextColor = ClaudeColors.InkMuted,
+                        indicatorColor = ClaudeColors.Accent.copy(alpha = 0.18f),
+                    ),
+                )
             }
         }
     }

@@ -1,6 +1,8 @@
 package com.roundtimer.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import com.roundtimer.app.data.ActivityType
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -52,7 +54,13 @@ import com.roundtimer.app.timer.TimerConfig
 import com.roundtimer.app.timer.formatClock
 
 @Composable
-fun SetupScreen(store: PresetStore, onStart: (TimerConfig) -> Unit) {
+fun SetupScreen(
+    store: PresetStore,
+    activity: ActivityType,
+    onBack: () -> Unit,
+    onStart: (TimerConfig) -> Unit,
+) {
+    BackHandler(onBack = onBack)
     var config by remember { mutableStateOf(store.loadLast()) }
     var presets by remember { mutableStateOf(store.load()) }
     var saving by remember { mutableStateOf(false) }
@@ -70,9 +78,17 @@ fun SetupScreen(store: PresetStore, onStart: (TimerConfig) -> Unit) {
                 .weight(1f)
                 .verticalScroll(rememberScrollState()),
         ) {
-            Spacer(Modifier.height(24.dp))
-            Text("回合計時器", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = ClaudeColors.Ink)
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onBack, modifier = Modifier.padding(start = 0.dp)) {
+                Text("‹ 換動作", fontSize = 17.sp, color = ClaudeColors.InkMuted)
+            }
+            Text(
+                "${activity.emoji} ${activity.label}",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ClaudeColors.Ink,
+            )
+            Spacer(Modifier.height(20.dp))
 
             SectionLabel("常用設定")
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

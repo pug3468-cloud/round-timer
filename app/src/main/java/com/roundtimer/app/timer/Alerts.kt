@@ -16,7 +16,7 @@ import java.util.Locale
 
 /**
  * Cues for timer events. Round start, rest start, the 10-second warning and the finish
- * are spoken in Chinese, each with its own tone and vibration pattern so they can be told
+ * are spoken in English, each with its own tone and vibration pattern so they can be told
  * apart without looking. The 3-2-1 countdown stays a short beep. Everything plays on the
  * alarm stream, so it sounds in silent mode and follows the alarm volume.
  */
@@ -50,7 +50,7 @@ class Alerts(context: Context) {
                     .build(),
             )
             engine.setSpeechRate(1.1f)
-            voiceReady = listOf(Locale.TAIWAN, Locale.TRADITIONAL_CHINESE, Locale.CHINESE, Locale.SIMPLIFIED_CHINESE)
+            voiceReady = listOf(Locale.US, Locale.UK, Locale.ENGLISH)
                 .any { engine.setLanguage(it) >= TextToSpeech.LANG_AVAILABLE }
         }
     }
@@ -65,23 +65,23 @@ class Alerts(context: Context) {
                 // Bright double beep, then the voice.
                 beep(ToneGenerator.TONE_PROP_ACK, 300)
                 vibrate(longArrayOf(0, 600))
-                speak(if (event.lastRound) "最後一回合，開始" else "第${event.round}回合，開始", delayMs = 350)
+                speak(if (event.lastRound) "Final round. Go!" else "Round ${event.round}. Go!", delayMs = 350)
             }
             TimerEvent.RestStart -> {
                 // Lower, longer tone than the round start.
                 beep(ToneGenerator.TONE_DTMF_0, 600)
                 vibrate(longArrayOf(0, 150, 120, 150))
-                speak("休息", delayMs = 650)
+                speak("Rest", delayMs = 650)
             }
             is TimerEvent.TenSecondWarning -> {
                 beep(ToneGenerator.TONE_PROP_BEEP2, 300)
                 vibrate(longArrayOf(0, 80, 100, 80, 100, 80))
-                speak(if (event.phase == Phase.REST) "還有十秒，準備" else "最後十秒", delayMs = 350)
+                speak(if (event.phase == Phase.REST) "Ten seconds. Get ready." else "Last ten seconds!", delayMs = 350)
             }
             TimerEvent.Finished -> {
                 beep(ToneGenerator.TONE_PROP_ACK, 300)
                 vibrate(longArrayOf(0, 400, 150, 400, 150, 700))
-                speak("訓練結束，辛苦了", delayMs = 350)
+                speak("Workout complete. Great job!", delayMs = 350)
             }
         }
     }
