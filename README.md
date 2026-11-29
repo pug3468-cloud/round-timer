@@ -1,6 +1,6 @@
 # Training Timer
 
-給格鬥與體能訓練使用的 Android 回合／組間休息計時器：自動循環訓練和休息、英文語音提示、背景執行、浮動小視窗、訓練紀錄統計與 PB 紀錄。
+給格鬥與體能訓練使用的 Android 回合／組間休息計時器：自動循環訓練和休息、英文語音提示、背景執行、浮動小視窗、訓練紀錄統計、PB 紀錄，以及計步器與桌面小工具。
 
 ## 下載
 - **正式版**：[Releases](https://github.com/pug3468-cloud/round-timer/releases/latest)，下載 `training-timer.apk`
