@@ -1,18 +1,20 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// Every CI build gets a higher versionCode so it installs as an update.
 // Signing key lives in the repo on purpose (kai chose this for a personal, sideloaded app).
-val signingProps = java.util.Properties().apply {
+val signingProps = Properties().apply {
     val f = rootProject.file("signing/keystore.properties")
     if (f.exists()) f.inputStream().use { load(it) }
 }
 fun signingValue(env: String, prop: String): String? =
     System.getenv(env)?.takeIf { it.isNotEmpty() } ?: signingProps.getProperty(prop)
 
+// Every CI build gets a higher versionCode so it installs as an update.
 val ciBuildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 android {
