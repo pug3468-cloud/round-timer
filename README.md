@@ -15,4 +15,4 @@
 ## 開發
 - Kotlin + Jetpack Compose，minSdk 26
 - 推送到 `main`：GitHub Actions 跑單元測試、打包簽章 APK，並更新測試版
-- 推送 `v*` 標籤：發布正式版，更新說明取自 `docs/releases/<tag>.md`
+- 發布正式版：手動執行 Build APK workflow 並填入 `release_tag`（例如 `v1.0.0`），或推送 `v*` 標籤；更新說明取自 `docs/releases/<tag>.md`

@@ -19,7 +19,7 @@ val ciBuildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 // Official releases are built from a tag like v1.0.0; other builds are test builds.
 val appVersion = "1.0.0"
-val releaseTag = System.getenv("GITHUB_REF_NAME")?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+val releaseTag = System.getenv("RELEASE_TAG")?.takeIf { it.isNotBlank() }
 
 android {
     namespace = "com.roundtimer.app"

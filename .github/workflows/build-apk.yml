@@ -5,9 +5,18 @@ on:
     branches: [main]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Official release tag to publish, e.g. v1.0.0 (leave empty for a test build)"
+        required: false
+        default: ""
 
 permissions:
   contents: write
+
+env:
+  # Set for an official release: either a pushed v* tag or the manual release_tag input.
+  RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
 
 jobs:
   build:
@@ -58,7 +67,7 @@ jobs:
           path: round-timer.apk
 
       - name: Publish test build to the "latest" pre-release
-        if: steps.signed.outputs.ok == 'yes' && github.ref_type == 'branch'
+        if: steps.signed.outputs.ok == 'yes' && env.RELEASE_TAG == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -69,10 +78,10 @@ jobs:
             --notes "這是最新的測試建置。正式版請到 Releases 頁面下載標示 Latest 的版本。"
 
       - name: Publish official release
-        if: steps.signed.outputs.ok == 'yes' && github.ref_type == 'tag'
+        if: steps.signed.outputs.ok == 'yes' && env.RELEASE_TAG != ''
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ env.RELEASE_TAG }}
         run: |
           cp round-timer.apk training-timer.apk
           notes="docs/releases/${TAG}.md"
@@ -80,4 +89,5 @@ jobs:
           gh release create "$TAG" training-timer.apk \
             --title "Training Timer ${TAG}" \
             --notes-file "$notes" \
+            --target "$GITHUB_SHA" \
             --latest
