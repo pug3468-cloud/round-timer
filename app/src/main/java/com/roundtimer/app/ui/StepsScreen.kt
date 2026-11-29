@@ -86,7 +86,7 @@ fun StepsScreen() {
     var detected by remember { mutableIntStateOf(0) } // steps seen by the step detector since opening
     // Detector steps not yet covered by a step-counter reading. Some phones (e.g. Xiaomi) only
     // report the counter in batches, so these are added on screen to keep the number live.
-    var pending by remember { mutableIntStateOf(0) }
+    var pending by remember { mutableIntStateOf(StepStore.pending(context)) }
     val bout = remember { StepBoutFilter() }
     var inVehicle by remember { mutableStateOf(StepStore.isInVehicle(context)) }
     var counting by remember { mutableStateOf(StepStore.isCounting(context)) }
@@ -134,13 +134,14 @@ fun StepsScreen() {
     DisposableEffect(permitted) {
         val stop = if (permitted) {
             StepSensor.listen(context) { counter ->
-                if (StepStore.record(context, counter) > 0) pending = 0
+                val before = StepStore.lastRaw(context)
+                StepStore.record(context, counter)
+                // A new counter reading already includes the live steps shown so far.
+                if (counter != before) pending = 0
                 version++
-                val now = System.currentTimeMillis()
-                if (now - lastWidgetUpdate > 30_000) {
-                    lastWidgetUpdate = now
-                    StepWidget.updateAll(context)
-                }
+                StepStore.setPending(context, pending)
+                lastWidgetUpdate = System.currentTimeMillis()
+                StepWidget.updateAll(context)
             }
         } else {
             {}
@@ -151,6 +152,14 @@ fun StepsScreen() {
         }
     }
     LaunchedEffect(permitted) { if (permitted) StepSync.schedule(context) }
+    // Keep the home-screen widget showing the same number as this screen.
+    LaunchedEffect(pending) {
+        StepStore.setPending(context, pending)
+        val wait = 3_000 - (System.currentTimeMillis() - lastWidgetUpdate)
+        if (wait > 0) kotlinx.coroutines.delay(wait) // a newer change restarts this and is coalesced
+        lastWidgetUpdate = System.currentTimeMillis()
+        StepWidget.updateAll(context)
+    }
 
     val book = remember(version) { StepStore.book(context) }
     val today = LocalDate.now()

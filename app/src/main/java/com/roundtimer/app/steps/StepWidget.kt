@@ -46,7 +46,7 @@ class StepWidget : AppWidgetProvider() {
         }
 
         private fun views(context: Context): RemoteViews {
-            val steps = StepStore.book(context).day(LocalDate.now())
+            val steps = StepStore.todaySteps(context)
             val goal = StepStore.goal(context)
             val height = StepStore.heightCm(context)
             val pct = if (goal > 0) (steps * 100 / goal).coerceAtMost(100) else 0

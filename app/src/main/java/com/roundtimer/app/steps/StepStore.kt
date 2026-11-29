@@ -41,6 +41,29 @@ object StepStore {
 
     fun book(context: Context): StepBook = synchronized(lock) { load(context) }
 
+    /**
+     * Live steps the steps screen has seen (from the step detector) that the batched hardware
+     * counter has not reported yet. Shared so the widget shows the same number as the app.
+     * They only apply until the next counter reading, which already includes them.
+     */
+    fun setPending(context: Context, steps: Int) {
+        prefs(context).edit()
+            .putInt("pending", steps)
+            .putLong("pending_base", lastRaw(context))
+            .putString("pending_day", LocalDate.now().toString())
+            .apply()
+    }
+
+    fun pending(context: Context): Int {
+        val p = prefs(context)
+        val fresh = p.getLong("pending_base", Long.MIN_VALUE) == lastRaw(context) &&
+            p.getString("pending_day", null) == LocalDate.now().toString()
+        return if (fresh) p.getInt("pending", 0) else 0
+    }
+
+    /** Today's steps as shown everywhere: stored steps plus live steps not yet in the counter. */
+    fun todaySteps(context: Context): Int = book(context).day(LocalDate.now()) + pending(context)
+
     /** When the sensor last reported, and its raw value; 0 if never. For the status panel. */
     fun lastReadAt(context: Context): Long = prefs(context).getLong("last_read_at", 0)
     fun lastRaw(context: Context): Long = prefs(context).getLong("last_raw", -1)
