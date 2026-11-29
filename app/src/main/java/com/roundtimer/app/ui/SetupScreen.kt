@@ -22,9 +22,20 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.roundtimer.app.timer.TimerService
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -109,6 +120,8 @@ fun SetupScreen(store: PresetStore, onStart: (TimerConfig) -> Unit) {
             SettingCard("組間休息") {
                 TimeEditor(config.restSec, minSec = 0) { config = config.copy(restSec = it) }
             }
+            Spacer(Modifier.height(12.dp))
+            OverlayToggle()
             Spacer(Modifier.height(16.dp))
             Text(
                 "總時長 ${formatClock(config.totalSec)}（含開始前 3 秒）",
@@ -286,4 +299,58 @@ private fun SavePresetDialog(suggested: String, onDismiss: () -> Unit, onSave: (
         dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = ClaudeColors.Ink) } },
         containerColor = ClaudeColors.Background,
     )
+}
+
+/** Switch for the floating countdown shown over other apps (needs the "display over other apps" permission). */
+@Composable
+private fun OverlayToggle() {
+    val context = LocalContext.current
+    var wanted by remember { mutableStateOf(TimerService.isOverlayEnabled(context)) }
+    var permitted by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) permitted = Settings.canDrawOverlays(context)
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    val on = wanted && permitted
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = ClaudeColors.Surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("浮動小視窗", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = ClaudeColors.Ink)
+                Text(
+                    if (wanted && !permitted) "需要開啟「顯示在其他應用程式上層」權限，點右邊開關前往設定"
+                    else "切到心率等其他 App 時，畫面上會浮著倒數；橘色＝回合、藍色＝休息，可拖曳移動",
+                    fontSize = 13.sp,
+                    color = ClaudeColors.InkMuted,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Switch(
+                checked = on,
+                onCheckedChange = { checked ->
+                    wanted = checked
+                    TimerService.setOverlayEnabled(context, checked)
+                    if (checked && !Settings.canDrawOverlays(context)) {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}"),
+                            ),
+                        )
+                    }
+                },
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = ClaudeColors.Accent,
+                    checkedThumbColor = ClaudeColors.Background,
+                ),
+            )
+        }
+    }
 }

@@ -45,6 +45,20 @@ class TimerService : Service() {
         private val _state = MutableStateFlow(TimerSnapshot.Idle)
         val state: StateFlow<TimerSnapshot> = _state.asStateFlow()
 
+        /** Set by MainActivity; the floating timer only shows while the app itself is not visible. */
+        @Volatile
+        var appVisible = false
+
+        private const val PREFS = "round_timer"
+        private const val KEY_OVERLAY = "overlay_enabled"
+
+        fun isOverlayEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_OVERLAY, true)
+
+        fun setOverlayEnabled(context: Context, enabled: Boolean) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_OVERLAY, enabled).apply()
+        }
+
         fun start(context: Context, config: TimerConfig) {
             val intent = Intent(context, TimerService::class.java)
                 .setAction(ACTION_START)
@@ -73,19 +87,23 @@ class TimerService : Service() {
     private val engine = TimerEngine()
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var alerts: Alerts
+    private lateinit var floating: FloatingTimer
+    private var overlayEnabled = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastNotificationKey = ""
 
     private val ticker = object : Runnable {
         override fun run() {
             step()
-            if (engine.isActive && !engine.paused) handler.postDelayed(this, TICK_MS)
+            // Keeps running while paused too, so the floating timer follows the app's visibility.
+            if (engine.isActive) handler.postDelayed(this, TICK_MS)
         }
     }
 
     override fun onCreate() {
         super.onCreate()
         alerts = Alerts(this)
+        floating = FloatingTimer(this)
         val channel = NotificationChannel(CHANNEL_ID, "訓練計時", NotificationManager.IMPORTANCE_LOW)
         channel.setShowBadge(false)
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -104,6 +122,7 @@ class TimerService : Service() {
                 )
                 handler.removeCallbacksAndMessages(null)
                 lastNotificationKey = ""
+                overlayEnabled = isOverlayEnabled(this)
                 val events = engine.start(config, now)
                 goForeground(now)
                 acquireWakeLock()
@@ -112,7 +131,6 @@ class TimerService : Service() {
             }
             ACTION_PAUSE -> {
                 engine.pause(now)
-                handler.removeCallbacks(ticker)
                 publish(now)
             }
             ACTION_RESUME -> {
@@ -134,6 +152,7 @@ class TimerService : Service() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        floating.hide()
         alerts.release()
         releaseWakeLock()
         if (engine.isActive) _state.value = TimerSnapshot.Idle
@@ -155,6 +174,7 @@ class TimerService : Service() {
     private fun publish(now: Long) {
         val snap = engine.snapshot(now)
         _state.value = snap
+        if (engine.isActive && overlayEnabled && !appVisible) floating.update(snap) else floating.hide()
         val key = "${snap.phase}/${snap.round}/${snap.secondsLeft}/${snap.paused}"
         if (engine.isActive && key != lastNotificationKey) {
             lastNotificationKey = key
@@ -164,6 +184,7 @@ class TimerService : Service() {
 
     private fun onFinished() {
         handler.removeCallbacks(ticker)
+        floating.hide()
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         // Let the finish beep play out before the service goes away.
@@ -173,6 +194,7 @@ class TimerService : Service() {
     private fun stopWorkout() {
         handler.removeCallbacksAndMessages(null)
         engine.stop()
+        floating.hide()
         _state.value = TimerSnapshot.Idle
         releaseWakeLock()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

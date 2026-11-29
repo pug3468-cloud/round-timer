@@ -22,6 +22,16 @@ import com.roundtimer.app.ui.RunningScreen
 import com.roundtimer.app.ui.SetupScreen
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() {
+        super.onStart()
+        TimerService.appVisible = true
+    }
+
+    override fun onStop() {
+        TimerService.appVisible = false
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val store = PresetStore(this)

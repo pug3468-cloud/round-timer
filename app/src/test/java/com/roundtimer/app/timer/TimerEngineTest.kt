@@ -24,17 +24,17 @@ class TimerEngineTest {
     fun runsWorkRestWorkThenFinishes() {
         val e = TimerEngine()
         e.start(cfg, 0)
-        assertTrue(TimerEvent.WorkStart in e.tick(3000))
+        assertTrue(TimerEvent.WorkStart(1, lastRound = false) in e.tick(3000))
         assertEquals(Phase.WORK, e.phase)
         assertEquals(1, e.round)
         assertEquals(20_000, e.snapshot(3000).remainingMs)
 
-        assertEquals(listOf(TimerEvent.TenSecondWarning), e.tick(13_000))
+        assertEquals(listOf(TimerEvent.TenSecondWarning(Phase.WORK)), e.tick(13_000))
 
         assertTrue(TimerEvent.RestStart in e.tick(23_000))
         assertEquals(Phase.REST, e.phase)
 
-        assertTrue(TimerEvent.WorkStart in e.tick(28_000))
+        assertTrue(TimerEvent.WorkStart(2, lastRound = true) in e.tick(28_000))
         assertEquals(2, e.round)
 
         assertEquals(listOf(TimerEvent.Finished), e.tick(48_000))
@@ -123,7 +123,7 @@ class TimerEngineTest {
         val e = TimerEngine()
         e.start(TimerConfig(rounds = 3, workSec = 30, restSec = 0), 0)
         e.tick(3000)
-        assertEquals(listOf(TimerEvent.WorkStart), e.tick(33_000))
+        assertEquals(listOf(TimerEvent.WorkStart(2, lastRound = false)), e.tick(33_000))
         assertEquals(2, e.round)
     }
 
@@ -133,6 +133,15 @@ class TimerEngineTest {
         e.start(TimerConfig(rounds = 1, workSec = 15, restSec = 0), 0)
         e.tick(3000)
         assertTrue(e.tick(8000).isEmpty())
+    }
+
+    @Test
+    fun restGetsItsOwnStartEventAndTenSecondWarning() {
+        val e = TimerEngine()
+        e.start(TimerConfig(rounds = 2, workSec = 20, restSec = 60), 0)
+        e.tick(3000)
+        assertEquals(listOf(TimerEvent.RestStart), e.tick(23_000))
+        assertEquals(listOf(TimerEvent.TenSecondWarning(Phase.REST)), e.tick(73_000))
     }
 
     @Test

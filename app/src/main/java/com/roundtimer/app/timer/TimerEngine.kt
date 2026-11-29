@@ -13,8 +13,8 @@ enum class Phase { IDLE, PREP, WORK, REST, DONE }
 sealed interface TimerEvent {
     /** Fired as the displayed seconds reach 3, 2 and 1. */
     data class Countdown(val secondsLeft: Int) : TimerEvent
-    data object TenSecondWarning : TimerEvent
-    data object WorkStart : TimerEvent
+    data class TenSecondWarning(val phase: Phase) : TimerEvent
+    data class WorkStart(val round: Int, val lastRound: Boolean) : TimerEvent
     data object RestStart : TimerEvent
     data object Finished : TimerEvent
 }
@@ -108,7 +108,7 @@ class TimerEngine(private val prepMs: Long = 3_000L) {
             when (phase) {
                 Phase.PREP -> {
                     enterPhase(nextPhase, fullLength(nextPhase), nextRemaining, boundary)
-                    events += if (nextPhase == Phase.REST) TimerEvent.RestStart else TimerEvent.WorkStart
+                    events += if (nextPhase == Phase.REST) TimerEvent.RestStart else workStart()
                 }
                 Phase.WORK -> when {
                     round >= config.rounds -> {
@@ -122,13 +122,13 @@ class TimerEngine(private val prepMs: Long = 3_000L) {
                     else -> {
                         round++
                         enterPhase(Phase.WORK, config.workMs, config.workMs, boundary)
-                        events += TimerEvent.WorkStart
+                        events += workStart()
                     }
                 }
                 Phase.REST -> {
                     round++
                     enterPhase(Phase.WORK, config.workMs, config.workMs, boundary)
-                    events += TimerEvent.WorkStart
+                    events += workStart()
                 }
                 else -> Unit
             }
@@ -137,8 +137,8 @@ class TimerEngine(private val prepMs: Long = 3_000L) {
             val sec = ceilSeconds(endAt - now)
             if (sec != lastSecond) {
                 if (sec in 1..3) events += TimerEvent.Countdown(sec)
-                if (sec == 10 && phase == Phase.WORK && phaseTotal > 15_000) {
-                    events += TimerEvent.TenSecondWarning
+                if (sec == 10 && (phase == Phase.WORK || phase == Phase.REST) && phaseTotal > 15_000) {
+                    events += TimerEvent.TenSecondWarning(phase)
                 }
                 lastSecond = sec
             }
@@ -163,6 +163,8 @@ class TimerEngine(private val prepMs: Long = 3_000L) {
             config = config,
         )
     }
+
+    private fun workStart() = TimerEvent.WorkStart(round, lastRound = round >= config.rounds)
 
     private fun beginPrep(target: Phase, remaining: Long, now: Long): List<TimerEvent> {
         nextPhase = target
