@@ -1,0 +1,8 @@
+<resources>
+    <style name="Theme.RoundTimer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/claude_bg</item>
+        <item name="android:statusBarColor">@color/claude_bg</item>
+        <item name="android:navigationBarColor">@color/claude_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
