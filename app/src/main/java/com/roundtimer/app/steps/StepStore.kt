@@ -110,7 +110,7 @@ object StepSensor {
             override fun onSensorChanged(event: SensorEvent) = onStep()
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST, 0)
         return { sm.unregisterListener(listener) }
     }
 
@@ -123,7 +123,8 @@ object StepSensor {
             override fun onSensorChanged(event: SensorEvent) = onReading(event.values[0].toLong())
             override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
         }
-        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_UI)
+        // Max report latency 0 asks the phone not to batch readings (some phones still do).
+        sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST, 0)
         return { sm.unregisterListener(listener) }
     }
 }

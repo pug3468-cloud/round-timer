@@ -80,6 +80,9 @@ fun StepsScreen() {
     val hasSensor = remember { StepSensor.available(context) }
     var denied by remember { mutableStateOf(false) }
     var detected by remember { mutableIntStateOf(0) } // steps seen by the step detector since opening
+    // Detector steps not yet covered by a step-counter reading. Some phones (e.g. Xiaomi) only
+    // report the counter in batches, so these are added on screen to keep the number live.
+    var pending by remember { mutableIntStateOf(0) }
     var pinTried by remember { mutableStateOf(false) }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -108,7 +111,7 @@ fun StepsScreen() {
         onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(permitted) {
-        val stop = if (permitted) StepSensor.listenDetector(context) { detected++ } else ({})
+        val stop = if (permitted) StepSensor.listenDetector(context) { detected++; pending++ } else ({})
         onDispose { stop() }
     }
 
@@ -116,7 +119,7 @@ fun StepsScreen() {
     DisposableEffect(permitted) {
         val stop = if (permitted) {
             StepSensor.listen(context) { counter ->
-                StepStore.record(context, counter)
+                if (StepStore.record(context, counter) > 0) pending = 0
                 version++
                 val now = System.currentTimeMillis()
                 if (now - lastWidgetUpdate > 30_000) {
@@ -136,19 +139,19 @@ fun StepsScreen() {
 
     val book = remember(version) { StepStore.book(context) }
     val today = LocalDate.now()
-    val todaySteps = book.day(today)
+    val todaySteps = book.day(today) + pending
     val pct = if (goal > 0) (todaySteps * 100 / goal).coerceAtMost(100) else 0
 
     val (values, labels) = when (range) {
         StepRange.TODAY -> {
             val nowHour = LocalTime.now().hour
-            (0..nowHour).map { book.hour(today, it) } to listOf("0 時", "${nowHour / 2} 時", "現在")
+            (0..nowHour).map { book.hour(today, it) + if (it == nowHour) pending else 0 } to listOf("0 時", "${nowHour / 2} 時", "現在")
         }
         StepRange.WEEK -> book.lastDays(today, 7).let { d ->
-            d.map { it.second } to listOf(label(d.first().first), label(d[3].first), "今天")
+            d.map { it.second }.mapIndexed { i, v -> if (i == d.lastIndex) v + pending else v } to listOf(label(d.first().first), label(d[3].first), "今天")
         }
         StepRange.MONTH -> book.lastDays(today, 30).let { d ->
-            d.map { it.second } to listOf(label(d.first().first), label(d[15].first), "今天")
+            d.map { it.second }.mapIndexed { i, v -> if (i == d.lastIndex) v + pending else v } to listOf(label(d.first().first), label(d[15].first), "今天")
         }
     }
     val rangeTotal = values.sum()
@@ -294,7 +297,10 @@ fun StepsScreen() {
             Spacer(Modifier.height(8.dp))
         }
         if (pinTried) {
-            InfoCard("如果沒有跳出「加到主畫面」的確認視窗，是手機擋住了這個 App 建立桌面項目：請到 App 設定 → 權限，開啟「桌面捷徑」／「建立桌面捷徑」（小米、OPPO、realme、vivo 常見），再按一次上面的按鈕。")
+            InfoCard(
+                if (isXiaomi()) "小米／HyperOS 會擋住自行安裝的 App 放小工具：請按下面的按鈕，在「其他權限」裡把「桌面快捷方式」改成允許，再回來按一次「把計步器加到手機桌面」。"
+                else "如果沒有跳出「加到主畫面」的確認視窗，是手機擋住了這個 App 建立桌面項目：請到 App 設定 → 權限，開啟「桌面捷徑」／「建立桌面捷徑」，再按一次上面的按鈕。",
+            )
             Spacer(Modifier.height(8.dp))
             BigButton(
                 "打開 App 設定",
@@ -302,7 +308,7 @@ fun StepsScreen() {
                 ClaudeColors.Ink,
                 height = 56.dp,
                 border = BorderStroke(1.dp, ClaudeColors.Border),
-            ) { openAppSettings(context) }
+            ) { openPermissionSettings(context) }
             Spacer(Modifier.height(8.dp))
         }
         Text(
@@ -314,6 +320,20 @@ fun StepsScreen() {
         StatusPanel(hasSensor = true, permitted = true, detected = detected, lastReadAt = StepStore.lastReadAt(context), lastRaw = StepStore.lastRaw(context))
         Spacer(Modifier.height(24.dp))
     }
+}
+
+private fun isXiaomi() = Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true) ||
+    Build.MANUFACTURER.equals("Redmi", ignoreCase = true) || Build.MANUFACTURER.equals("POCO", ignoreCase = true)
+
+/** On Xiaomi, opens the app's "other permissions" page (where 桌面快捷方式 lives); elsewhere, app info. */
+private fun openPermissionSettings(context: Context) {
+    if (isXiaomi()) {
+        val miui = Intent("miui.intent.action.APP_PERM_EDITOR")
+            .putExtra("extra_pkgname", context.packageName)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(miui) }.isSuccess) return
+    }
+    openAppSettings(context)
 }
 
 private fun openAppSettings(context: Context) {
