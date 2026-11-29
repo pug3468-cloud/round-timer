@@ -3,6 +3,7 @@ package com.roundtimer.app.steps
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,9 @@ import android.util.SizeF
 import android.widget.RemoteViews
 import com.roundtimer.app.MainActivity
 import com.roundtimer.app.R
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
@@ -54,20 +58,50 @@ class StepWidget : AppWidgetProvider() {
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
 
+            val counting = StepStore.isCounting(context)
+            val toggle = PendingIntent.getBroadcast(
+                context, 8,
+                Intent(context, StepToggleReceiver::class.java),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val buttonBg = if (counting) R.drawable.widget_button else R.drawable.widget_button_paused
+
             val small = RemoteViews(context.packageName, R.layout.widget_steps_small).apply {
                 setTextViewText(R.id.widget_steps, StepMath.stepsText(steps))
+                setTextViewText(R.id.widget_toggle, if (counting) "⏸" else "▶")
+                setInt(R.id.widget_toggle, "setBackgroundResource", buttonBg)
+                setOnClickPendingIntent(R.id.widget_toggle, toggle)
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
             val large = RemoteViews(context.packageName, R.layout.widget_steps).apply {
+                setTextViewText(R.id.widget_status, if (counting) "👣 今日步數 · 計步中" else "👣 今日步數 · 已暫停")
+                setTextViewText(R.id.widget_toggle, if (counting) "⏸ 暫停計步" else "▶ 開始計步")
+                setInt(R.id.widget_toggle, "setBackgroundResource", buttonBg)
+                setOnClickPendingIntent(R.id.widget_toggle, toggle)
                 setTextViewText(R.id.widget_steps, StepMath.stepsText(steps))
                 setTextViewText(R.id.widget_detail, "${StepMath.kmText(steps, height)} · 目標 $pct%")
                 setProgressBar(R.id.widget_progress, 100, pct, false)
                 setOnClickPendingIntent(R.id.widget_root, open)
             }
             return if (Build.VERSION.SDK_INT >= 31) {
-                RemoteViews(mapOf(SizeF(60f, 40f) to small, SizeF(150f, 90f) to large))
+                RemoteViews(mapOf(SizeF(60f, 40f) to small, SizeF(150f, 150f) to large))
             } else {
                 large
+            }
+        }
+    }
+}
+
+/** Pause/resume button on the widget. Kept separate from the (exported) widget provider so only this app can trigger it. */
+class StepToggleReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val done = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                StepStore.setCounting(context, !StepStore.isCounting(context))
+                StepWidget.updateAll(context)
+            } finally {
+                done.finish()
             }
         }
     }

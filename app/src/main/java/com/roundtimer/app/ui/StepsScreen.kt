@@ -1,6 +1,9 @@
 package com.roundtimer.app.ui
 
 import android.Manifest
+import android.widget.Toast
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -83,6 +86,9 @@ fun StepsScreen() {
     // Detector steps not yet covered by a step-counter reading. Some phones (e.g. Xiaomi) only
     // report the counter in batches, so these are added on screen to keep the number live.
     var pending by remember { mutableIntStateOf(0) }
+    var counting by remember { mutableStateOf(StepStore.isCounting(context)) }
+    var toggling by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var pinTried by remember { mutableStateOf(false) }
 
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
@@ -111,7 +117,10 @@ fun StepsScreen() {
         onDispose { lifecycle.removeObserver(observer) }
     }
     DisposableEffect(permitted) {
-        val stop = if (permitted) StepSensor.listenDetector(context) { detected++; pending++ } else ({})
+        val stop = if (permitted) StepSensor.listenDetector(context) {
+            detected++
+            if (StepStore.isCounting(context)) pending++
+        } else ({})
         onDispose { stop() }
     }
 
@@ -225,6 +234,36 @@ fun StepsScreen() {
                     color = ClaudeColors.InkMuted,
                     modifier = Modifier.padding(top = 4.dp),
                 )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    if (counting) "● 計步中" else "⏸ 已暫停：這段時間走的步數不會算進去",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (counting) ClaudeColors.Accent else ClaudeColors.InkMuted,
+                )
+                Spacer(Modifier.height(8.dp))
+                BigButton(
+                    text = when {
+                        toggling -> "處理中…"
+                        counting -> "⏸ 暫停計步"
+                        else -> "▶ 開始計步"
+                    },
+                    container = if (counting) ClaudeColors.Ink else ClaudeColors.Accent,
+                    content = ClaudeColors.Background,
+                    height = 60.dp,
+                ) {
+                    if (toggling) return@BigButton
+                    toggling = true
+                    val next = !counting
+                    scope.launch {
+                        StepStore.setCounting(context, next)
+                        pending = 0
+                        counting = next
+                        version++
+                        toggling = false
+                        StepWidget.updateAll(context)
+                    }
+                }
             }
         }
 
@@ -291,7 +330,8 @@ fun StepsScreen() {
                 height = 64.dp,
                 border = BorderStroke(1.dp, ClaudeColors.Border),
             ) {
-                manager.requestPinAppWidget(ComponentName(context, StepWidget::class.java), null, null)
+                val asked = manager.requestPinAppWidget(ComponentName(context, StepWidget::class.java), null, null)
+                if (!asked) Toast.makeText(context, "這支手機的桌面不支援直接加入，請用下面的方法從小工具清單加入", Toast.LENGTH_LONG).show()
                 pinTried = true
             }
             Spacer(Modifier.height(8.dp))
@@ -312,7 +352,8 @@ fun StepsScreen() {
             Spacer(Modifier.height(8.dp))
         }
         Text(
-            "也可以長按桌面空白處 → 小工具（Widgets）→ 找「Training Timer」裡的「計步器」，拖到桌面上。放好後長按小工具，就能拖動位置或拉邊框調整大小。",
+            if (isXiaomi()) "小米手動加入：在桌面用兩根手指往內捏（或長按空白處）進入編輯模式 → 點「小部件」→ 搜尋或往下找「Training Timer」→ 把「計步器」拖到桌面。如果長按和捏合都沒反應，請先到 設定 → 桌面 → 關閉「鎖定桌面佈局」。放好後長按小工具，就能拖動位置或拉邊框調整大小。"
+            else "也可以長按桌面空白處 → 小工具（Widgets）→ 找「Training Timer」裡的「計步器」，拖到桌面上。放好後長按小工具，就能拖動位置或拉邊框調整大小。",
             fontSize = 13.sp,
             color = ClaudeColors.InkMuted,
         )

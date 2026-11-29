@@ -15,14 +15,18 @@ class StepBook(
     val hourly: MutableMap<String, Int> = mutableMapOf(),
     var lastCounter: Long = -1,
 ) {
-    /** Records a counter reading taken at [at]; returns the steps added. */
-    fun record(counter: Long, at: LocalDateTime): Int {
+    /**
+     * Records a counter reading taken at [at]; returns the steps added. While counting is
+     * paused ([counting] false) the reading only moves the baseline, so those steps are skipped.
+     */
+    fun record(counter: Long, at: LocalDateTime, counting: Boolean = true): Int {
         val delta = when {
             lastCounter < 0 -> 0L // first reading ever: just a baseline
             counter < lastCounter -> counter // phone restarted
             else -> counter - lastCounter
         }
         lastCounter = counter
+        if (!counting) return 0
         if (delta > 0) {
             val k = key(at.toLocalDate(), at.hour)
             hourly[k] = (hourly[k] ?: 0) + delta.toInt()

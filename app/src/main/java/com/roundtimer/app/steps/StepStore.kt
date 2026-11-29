@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
+import android.hardware.SensorEventListener2
 import android.hardware.SensorManager
 import android.os.Build
 import androidx.core.content.ContextCompat
@@ -23,7 +24,7 @@ object StepStore {
 
     fun record(context: Context, counter: Long): Int = synchronized(lock) {
         val book = load(context)
-        val added = book.record(counter, LocalDateTime.now())
+        val added = book.record(counter, LocalDateTime.now(), counting = isCounting(context))
         book.prune(LocalDate.now())
         save(context, book)
         prefs(context).edit()
@@ -38,6 +39,18 @@ object StepStore {
     /** When the sensor last reported, and its raw value; 0 if never. For the status panel. */
     fun lastReadAt(context: Context): Long = prefs(context).getLong("last_read_at", 0)
     fun lastRaw(context: Context): Long = prefs(context).getLong("last_raw", -1)
+
+    /** Whether steps are being counted; the user can pause and resume from the app or the widget. */
+    fun isCounting(context: Context): Boolean = prefs(context).getBoolean("counting", true)
+
+    /**
+     * Pauses or resumes counting. Takes a fresh reading first, so steps walked up to this moment
+     * are kept (or, when resuming, steps walked while paused are skipped).
+     */
+    suspend fun setCounting(context: Context, counting: Boolean) {
+        StepSensor.readOnce(context)?.let { record(context, it) }
+        prefs(context).edit().putBoolean("counting", counting).commit()
+    }
 
     fun heightCm(context: Context): Int = prefs(context).getInt("height_cm", 175)
     fun setHeightCm(context: Context, v: Int) = prefs(context).edit().putInt("height_cm", v).apply()
@@ -77,25 +90,37 @@ object StepSensor {
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACTIVITY_RECOGNITION) ==
             PackageManager.PERMISSION_GRANTED
 
-    /** One reading of the cumulative step counter, or null if unavailable. */
+    /**
+     * The latest value of the cumulative step counter, or null if unavailable. Asks the sensor to
+     * flush any batched readings first and keeps the newest value seen until the flush finishes.
+     */
     suspend fun readOnce(context: Context): Long? {
         if (!hasPermission(context)) return null
         val sm = context.getSystemService(SensorManager::class.java) ?: return null
         val sensor = sm.getDefaultSensor(Sensor.TYPE_STEP_COUNTER) ?: return null
-        return withTimeoutOrNull(10_000) {
+        var latest: Long? = null
+        val flushed = withTimeoutOrNull(5_000) {
             suspendCancellableCoroutine { cont ->
-                val listener = object : SensorEventListener {
+                val listener = object : SensorEventListener2 {
                     override fun onSensorChanged(event: SensorEvent) {
-                        sm.unregisterListener(this)
-                        if (cont.isActive) cont.resume(event.values[0].toLong())
+                        latest = event.values[0].toLong()
+                    }
+
+                    override fun onFlushCompleted(sensor: Sensor?) {
+                        if (latest != null) {
+                            sm.unregisterListener(this)
+                            if (cont.isActive) cont.resume(latest)
+                        }
                     }
 
                     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
                 }
-                sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
+                sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_FASTEST, 0)
+                sm.flush(listener)
                 cont.invokeOnCancellation { sm.unregisterListener(listener) }
             }
         }
+        return flushed ?: latest
     }
 
     fun hasDetector(context: Context): Boolean =

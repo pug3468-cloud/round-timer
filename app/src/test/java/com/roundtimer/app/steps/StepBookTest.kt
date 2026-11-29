@@ -51,6 +51,16 @@ class StepBookTest {
     }
 
     @Test
+    fun pausedReadingsAreSkipped() {
+        val b = StepBook()
+        b.record(1000, t(29, 8))
+        b.record(1500, t(29, 9))
+        assertEquals(0, b.record(4000, t(29, 10), counting = false))
+        assertEquals(200, b.record(4200, t(29, 11)))
+        assertEquals(700, b.day(LocalDate.of(2026, 11, 29)))
+    }
+
+    @Test
     fun distanceFromHeight() {
         assertEquals("0.73 公里", StepMath.kmText(1000, 175))
         assertEquals("10,000", StepMath.stepsText(10_000))

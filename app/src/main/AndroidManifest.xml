@@ -44,7 +44,7 @@
 
         <receiver
             android:name=".steps.StepWidget"
-            android:exported="false"
+            android:exported="true"
             android:label="計步器">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
@@ -53,5 +53,8 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/steps_widget_info" />
         </receiver>
+        <receiver
+            android:name=".steps.StepToggleReceiver"
+            android:exported="false" />
     </application>
 </manifest>
