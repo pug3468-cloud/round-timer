@@ -28,8 +28,10 @@ jobs:
           if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
             echo "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
             echo "SIGNING_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+          elif [ -f signing/release.jks ]; then
+            echo "SIGNING_KEYSTORE_PATH=$GITHUB_WORKSPACE/signing/release.jks" >> "$GITHUB_ENV"
           else
-            echo "::error::SIGNING_KEYSTORE_BASE64 secret is missing"; exit 1
+            echo "::warning::No signing key yet; building to check the code only"
           fi
 
       - name: Build release APK
@@ -40,14 +42,22 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk round-timer.apk
+          if [ -n "$SIGNING_KEYSTORE_PATH" ]; then
+            cp app/build/outputs/apk/release/app-release.apk round-timer.apk
+          fi
+
+      - name: Stop here if unsigned
+        id: signed
+        run: echo "ok=${SIGNING_KEYSTORE_PATH:+yes}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
+        if: steps.signed.outputs.ok == 'yes'
         with:
           name: round-timer-apk
           path: round-timer.apk
 
       - name: Publish to the "latest" release
+        if: steps.signed.outputs.ok == 'yes'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
