@@ -24,7 +24,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,8 +36,11 @@ import com.roundtimer.app.data.Activities
 import com.roundtimer.app.data.ActivityType
 
 @Composable
-fun HomeScreen(lastCustom: String, onPick: (ActivityType) -> Unit) {
+fun HomeScreen(lastCustom: String, onShare: () -> Unit, onPick: (ActivityType) -> Unit) {
+    val ctx = LocalContext.current
     var askingName by remember { mutableStateOf(false) }
+    var askingCode by remember { mutableStateOf(false) }
+    var owner by remember { mutableStateOf(OwnerUnlock.isUnlocked(ctx)) }
     val tiles = Activities.builtIn + Activities.other("其他")
 
     Column(
@@ -45,7 +51,30 @@ fun HomeScreen(lastCustom: String, onPick: (ActivityType) -> Unit) {
             .padding(horizontal = 20.dp),
     ) {
         Spacer(Modifier.height(32.dp))
-        Text("Training Timer", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, color = ClaudeColors.Ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Long-press the title to enter the owner code (hidden on purpose).
+            Text(
+                "Training Timer",
+                fontSize = 30.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = ClaudeColors.Ink,
+                modifier = Modifier
+                    .weight(1f)
+                    .pointerInput(owner) {
+                        detectTapGestures(onLongPress = { if (owner) onShare() else askingCode = true })
+                    },
+            )
+            if (owner) {
+                Surface(onClick = onShare, shape = RoundedCornerShape(16.dp), color = ClaudeColors.Surface) {
+                    Text(
+                        "📲 分享",
+                        fontSize = 16.sp,
+                        color = ClaudeColors.Ink,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                    )
+                }
+            }
+        }
         Text("今天要練什麼？", fontSize = 17.sp, color = ClaudeColors.InkMuted, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(24.dp))
         tiles.chunked(2).forEach { row ->
@@ -60,6 +89,17 @@ fun HomeScreen(lastCustom: String, onPick: (ActivityType) -> Unit) {
             Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(24.dp))
+    }
+
+    if (askingCode) {
+        OwnerCodeDialog(
+            onDismiss = { askingCode = false },
+            onUnlocked = {
+                askingCode = false
+                owner = true
+                onShare()
+            },
+        )
     }
 
     if (askingName) {

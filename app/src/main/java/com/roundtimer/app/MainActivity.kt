@@ -9,6 +9,7 @@ import com.roundtimer.app.steps.StepWidget
 import com.roundtimer.app.ui.StepsScreen
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +47,7 @@ import com.roundtimer.app.ui.PbScreen
 import com.roundtimer.app.ui.RoundTimerTheme
 import com.roundtimer.app.ui.RunningScreen
 import com.roundtimer.app.ui.SetupScreen
+import com.roundtimer.app.ui.ShareScreen
 import com.roundtimer.app.ui.StatsScreen
 
 class MainActivity : ComponentActivity() {
@@ -138,6 +140,15 @@ private fun MainTabs(
     var pickedId by rememberSaveable { mutableStateOf<String?>(null) }
     var pickedLabel by rememberSaveable { mutableStateOf("") }
     val ctx = LocalView.current.context
+    var sharing by rememberSaveable { mutableStateOf(false) }
+
+    if (tab == Tab.TRAIN && sharing) {
+        BackHandler { sharing = false }
+        Box(Modifier.fillMaxSize().systemBarsPadding()) {
+            ShareScreen(onBack = { sharing = false }, onHide = { sharing = false })
+        }
+        return
+    }
 
     if (tab == Tab.TRAIN && pickedId != null) {
         val activity = Activities.builtIn.firstOrNull { it.id == pickedId } ?: Activities.other(pickedLabel)
@@ -161,7 +172,7 @@ private fun MainTabs(
     ) {
         Box(Modifier.weight(1f)) {
             when (tab) {
-                Tab.TRAIN -> HomeScreen(lastCustom = store.lastCustomActivity) { a: ActivityType ->
+                Tab.TRAIN -> HomeScreen(lastCustom = store.lastCustomActivity, onShare = { sharing = true }) { a: ActivityType ->
                     if (a.id == Activities.OTHER_ID) store.lastCustomActivity = a.label
                     pickedId = a.id
                     pickedLabel = a.label
