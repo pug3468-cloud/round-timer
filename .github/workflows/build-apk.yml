@@ -11,7 +11,7 @@ on:
         required: false
         default: ""
       owner_build:
-        description: "Build kai's private owner copy (share/QR page). Not published; kept as a 1-day artifact."
+        description: "Build kai's private owner copy (share/QR page). Published only encrypted."
         type: boolean
         required: false
         default: false
@@ -67,12 +67,20 @@ jobs:
         id: signed
         run: echo "ok=${SIGNING_KEYSTORE_PATH:+yes}" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      # The owner copy is encrypted to signing/owner-public.pem (a public key; the private
+      # key never enters the repo), so only the person delivering it to kai can open it.
+      - name: Publish encrypted owner build
         if: steps.signed.outputs.ok == 'yes' && env.OWNER_BUILD == 'true'
-        with:
-          name: owner-apk
-          path: round-timer.apk
-          retention-days: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          openssl rand -hex 32 > k.txt
+          openssl enc -aes-256-cbc -pbkdf2 -salt -in round-timer.apk -out owner.apk.enc -pass file:k.txt
+          openssl pkeyutl -encrypt -pubin -inkey signing/owner-public.pem -in k.txt -out owner.key.enc
+          rm k.txt
+          gh release delete owner-build --yes --cleanup-tag || true
+          gh release create owner-build owner.apk.enc owner.key.enc --prerelease \
+            --target "$GITHUB_SHA" --title "owner build (encrypted)" --notes "Encrypted; not installable as is."
 
       - uses: actions/upload-artifact@v4
         if: steps.signed.outputs.ok == 'yes' && env.OWNER_BUILD != 'true'
