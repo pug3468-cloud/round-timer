@@ -142,10 +142,10 @@ private fun MainTabs(
     val ctx = LocalView.current.context
     var sharing by rememberSaveable { mutableStateOf(false) }
 
-    if (tab == Tab.TRAIN && sharing) {
+    if (BuildConfig.OWNER_BUILD && tab == Tab.TRAIN && sharing) {
         BackHandler { sharing = false }
         Box(Modifier.fillMaxSize().systemBarsPadding()) {
-            ShareScreen(onBack = { sharing = false }, onHide = { sharing = false })
+            ShareScreen(onBack = { sharing = false })
         }
         return
     }

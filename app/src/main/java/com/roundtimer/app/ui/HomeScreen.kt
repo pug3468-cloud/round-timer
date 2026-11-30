@@ -24,23 +24,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.roundtimer.app.BuildConfig
 import com.roundtimer.app.data.Activities
 import com.roundtimer.app.data.ActivityType
 
 @Composable
 fun HomeScreen(lastCustom: String, onShare: () -> Unit, onPick: (ActivityType) -> Unit) {
-    val ctx = LocalContext.current
     var askingName by remember { mutableStateOf(false) }
-    var askingCode by remember { mutableStateOf(false) }
-    var owner by remember { mutableStateOf(OwnerUnlock.isUnlocked(ctx)) }
+    // The share page exists only in kai's owner build; friends' copies never show it.
+    val owner = BuildConfig.OWNER_BUILD
     val tiles = Activities.builtIn + Activities.other("其他")
 
     Column(
@@ -52,17 +49,12 @@ fun HomeScreen(lastCustom: String, onShare: () -> Unit, onPick: (ActivityType) -
     ) {
         Spacer(Modifier.height(32.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            // Long-press the title to enter the owner code (hidden on purpose).
             Text(
                 "Training Timer",
                 fontSize = 30.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = ClaudeColors.Ink,
-                modifier = Modifier
-                    .weight(1f)
-                    .pointerInput(owner) {
-                        detectTapGestures(onLongPress = { if (owner) onShare() else askingCode = true })
-                    },
+                modifier = Modifier.weight(1f),
             )
             if (owner) {
                 Surface(onClick = onShare, shape = RoundedCornerShape(16.dp), color = ClaudeColors.Surface) {
@@ -89,17 +81,6 @@ fun HomeScreen(lastCustom: String, onShare: () -> Unit, onPick: (ActivityType) -
             Spacer(Modifier.height(12.dp))
         }
         Spacer(Modifier.height(24.dp))
-    }
-
-    if (askingCode) {
-        OwnerCodeDialog(
-            onDismiss = { askingCode = false },
-            onUnlocked = {
-                askingCode = false
-                owner = true
-                onShare()
-            },
-        )
     }
 
     if (askingName) {

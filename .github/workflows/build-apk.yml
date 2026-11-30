@@ -10,6 +10,11 @@ on:
         description: "Official release tag to publish, e.g. v1.0.0 (leave empty for a test build)"
         required: false
         default: ""
+      owner_build:
+        description: "Build kai's private owner copy (share/QR page). Not published; kept as a 1-day artifact."
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -17,6 +22,8 @@ permissions:
 env:
   # Set for an official release: either a pushed v* tag or the manual release_tag input.
   RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.release_tag }}
+  # Owner builds are never published to Releases (the repo is public).
+  OWNER_BUILD: ${{ inputs.owner_build && 'true' || 'false' }}
 
 jobs:
   build:
@@ -61,13 +68,20 @@ jobs:
         run: echo "ok=${SIGNING_KEYSTORE_PATH:+yes}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
-        if: steps.signed.outputs.ok == 'yes'
+        if: steps.signed.outputs.ok == 'yes' && env.OWNER_BUILD == 'true'
+        with:
+          name: owner-apk
+          path: round-timer.apk
+          retention-days: 1
+
+      - uses: actions/upload-artifact@v4
+        if: steps.signed.outputs.ok == 'yes' && env.OWNER_BUILD != 'true'
         with:
           name: round-timer-apk
           path: round-timer.apk
 
       - name: Publish test build to the "latest" pre-release
-        if: steps.signed.outputs.ok == 'yes' && env.RELEASE_TAG == ''
+        if: steps.signed.outputs.ok == 'yes' && env.RELEASE_TAG == '' && env.OWNER_BUILD != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -78,7 +92,7 @@ jobs:
             --notes "這是最新的測試建置。正式版請到 Releases 頁面下載標示 Latest 的版本。"
 
       - name: Publish official release
-        if: steps.signed.outputs.ok == 'yes' && env.RELEASE_TAG != ''
+        if: steps.signed.outputs.ok == 'yes' && env.RELEASE_TAG != '' && env.OWNER_BUILD != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ env.RELEASE_TAG }}

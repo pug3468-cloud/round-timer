@@ -1,10 +1,8 @@
 package com.roundtimer.app.ui
 
-import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,18 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -35,8 +26,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.zxing.BarcodeFormat
@@ -44,34 +33,12 @@ import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
-import java.security.MessageDigest
+
+/** Share page: only in the owner build (BuildConfig.OWNER_BUILD); the public build never shows it. */
 
 /** Stable link to the newest official APK. */
 const val DOWNLOAD_URL =
     "https://github.com/pug3468-cloud/round-timer/releases/latest/download/training-timer.apk"
-
-/**
- * The share page is only for the owner (kai). It stays hidden until the owner code is entered
- * once on that phone; friends who install the same APK never see it.
- */
-object OwnerUnlock {
-    private const val PREFS = "owner"
-    private const val KEY = "share_unlocked"
-    // SHA-256 of "training-timer:" + code. The code itself is not stored in the repo.
-    private const val CODE_HASH = "9617148c139f9f4514e370bfa1205a1b4a4ae464139eb8178ff2e56e945911e5"
-
-    fun isUnlocked(ctx: Context): Boolean =
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY, false)
-
-    fun set(ctx: Context, on: Boolean) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY, on).apply()
-    }
-
-    fun check(code: String): Boolean = sha256("training-timer:" + code.trim()) == CODE_HASH
-
-    private fun sha256(s: String): String =
-        MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
-}
 
 fun qrMatrix(text: String): BitMatrix =
     QRCodeWriter().encode(
@@ -102,42 +69,7 @@ fun QrCode(text: String, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun OwnerCodeDialog(onDismiss: () -> Unit, onUnlocked: () -> Unit) {
-    val ctx = LocalContext.current
-    var code by remember { mutableStateOf("") }
-    var wrong by remember { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("輸入密碼") },
-        text = {
-            Column {
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it.filter(Char::isDigit).take(8); wrong = false },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                if (wrong) Text("密碼不對", color = ClaudeColors.Accent, modifier = Modifier.padding(top = 8.dp))
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                if (OwnerUnlock.check(code)) {
-                    OwnerUnlock.set(ctx, true)
-                    onUnlocked()
-                } else {
-                    wrong = true
-                }
-            }) { Text("確定", color = ClaudeColors.Accent) }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消", color = ClaudeColors.Ink) } },
-        containerColor = ClaudeColors.Background,
-    )
-}
-
-@Composable
-fun ShareScreen(onBack: () -> Unit, onHide: () -> Unit) {
+fun ShareScreen(onBack: () -> Unit) {
     val ctx = LocalContext.current
     Column(
         Modifier
@@ -179,13 +111,6 @@ fun ShareScreen(onBack: () -> Unit, onHide: () -> Unit) {
                 putExtra(Intent.EXTRA_TEXT, "Training Timer 下載（Android）：$DOWNLOAD_URL")
             }
             ctx.startActivity(Intent.createChooser(send, "傳送下載連結"))
-        }
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-            TextButton(onClick = {
-                OwnerUnlock.set(ctx, false)
-                onHide()
-            }) { Text("在這支手機隱藏分享功能", color = ClaudeColors.InkMuted) }
         }
         Spacer(Modifier.height(24.dp))
     }

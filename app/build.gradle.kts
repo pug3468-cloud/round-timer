@@ -18,8 +18,10 @@ fun signingValue(env: String, prop: String): String? =
 val ciBuildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
 
 // Official releases are built from a tag like v1.0.0; other builds are test builds.
-val appVersion = "1.1.1"
+val appVersion = "1.2.0"
 val releaseTag = System.getenv("RELEASE_TAG")?.takeIf { it.isNotBlank() }
+// OWNER_BUILD=true builds kai's private copy with the share/QR page. Never published.
+val ownerBuild = System.getenv("OWNER_BUILD") == "true"
 
 android {
     namespace = "com.roundtimer.app"
@@ -30,7 +32,9 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = ciBuildNumber
-        versionName = releaseTag?.removePrefix("v") ?: "$appVersion-test.$ciBuildNumber"
+        versionName = (releaseTag?.removePrefix("v") ?: "$appVersion-test.$ciBuildNumber") +
+            (if (ownerBuild) "-owner" else "")
+        buildConfigField("boolean", "OWNER_BUILD", ownerBuild.toString())
     }
 
     signingConfigs {
